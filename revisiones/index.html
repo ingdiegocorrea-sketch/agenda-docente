@@ -185,6 +185,8 @@ button{color:#1d2433}
 .chip.on{color:#fff!important;background:var(--pri)}
 .ejec{color:#5a6275}
 .ejec.si{color:#fff!important}
+
+@media(max-width:700px){.mb{align-items:flex-start!important}.modal{min-height:100vh!important;height:auto!important;flex-shrink:0}}
 </style>
 </head>
 <body>
@@ -313,6 +315,12 @@ button{color:#1d2433}
     <div id="ghBox"></div>
   </div>
   <div class="card">
+    <h2>Listas de selección</h2>
+    <p class="muted" style="margin-top:0;font-size:12px">Las opciones que aparecen al registrar una actividad. Una por línea.</p>
+    <div class="grid2"><label>Participantes<textarea id="lstPart" style="min-height:140px"></textarea></label><label>Soportes / entregables<textarea id="lstSop" style="min-height:140px"></textarea></label></div>
+    <div class="row" style="margin-top:10px"><button class="btn ok" onclick="guardarListas()">Guardar listas</button></div>
+  </div>
+  <div class="card">
     <h2>Respaldo de datos</h2>
     <p class="muted" style="margin-top:0;font-size:12px">Cargar un respaldo <strong>combina</strong> sus actividades con las actuales: nunca borra nada.</p>
     <div class="row">
@@ -346,8 +354,14 @@ button{color:#1d2433}
       <label id="lblHasta" style="display:none">Hasta<input type="date" id="aHasta"></label>
       <div id="repInfo" class="muted" style="font-size:12px;align-self:end"></div>
     </div>
-    <label class="c2">Participantes<input id="aPart" placeholder="Contratista, supervisión, equipo interno…"></label>
-    <label class="c2">Soporte / entregable<input id="aSop" placeholder="Acta, informe, enlace al CDE…"></label>
+    <div class="c4 lbl"><span>Participantes <small>— toca para marcar</small></span>
+      <div id="aPartChips" class="multi"></div>
+      <div class="row" style="gap:6px;margin-top:4px"><input id="aPartNuevo" placeholder="Otro participante…" style="flex:1;min-width:140px"><button type="button" class="btn sec sm" onclick="agregarOpcion('participantes',aPartNuevo,true)">＋ Agregar</button></div>
+      <input type="hidden" id="aPart"></div>
+    <div class="c4 lbl"><span>Soporte / entregable</span>
+      <div class="row" style="gap:6px"><select id="aSopSel" style="flex:1;min-width:160px"></select>
+      <input id="aSopNuevo" placeholder="Escribe el soporte…" style="flex:1;min-width:140px;display:none"><button type="button" id="aSopBtn" class="btn sec sm" style="display:none" onclick="agregarOpcion('soportes',aSopNuevo,false)">＋ Agregar a la lista</button></div>
+      <input type="hidden" id="aSop"></div>
     <label class="c4">Notas<textarea id="aNot"></textarea></label>
   </div>
   <div class="row" style="margin-top:14px;align-items:center">
@@ -461,7 +475,20 @@ let D,guardarSnapshotInicial=false;
 try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!D||!D.proyectos||!D.actividades)D=semilla();
 guardarSnapshotInicial=true;
+const LISTAS_BASE={participantes:['EDU','Fórtico','Contratista','Interventoría','Supervisión','Equipo interno BIMP'],
+  soportes:['Acta de comité','Informe de revisión','Comunicado','Correo electrónico','Lista de asistencia','Enlace ACC / CDE']};
+function listas(){if(!D.listas)D.listas={participantes:[],soportes:[]};['participantes','soportes'].forEach(k=>{if(!Array.isArray(D.listas[k]))D.listas[k]=[]});return D.listas}
+const partes=s=>String(s||'').split(/\s*[,;]\s*/).map(x=>x.trim()).filter(Boolean);
+function pintarPart(sel){const L=listas().participantes;const extra=sel.filter(x=>!L.includes(x));
+  aPartChips.innerHTML=[...L,...extra].map(n=>`<label class="pchk ${sel.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${sel.includes(n)?'checked':''}>${esc(n)}</label>`).join('')||'<span class="muted">Agrega participantes con el botón ＋</span>'}
+function leerPart(){aPart.value=[...aPartChips.querySelectorAll('input:checked')].map(i=>i.value).join(', ')}
+function pintarSop(val){const L=listas().soportes;const opts=[['','— Sin soporte —'],...L.map(x=>[x,x])];if(val&&!L.includes(val))opts.push([val,val]);opts.push(['__otro','Otro… (escribir)']);
+  aSopSel.innerHTML=opts.map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('');aSopSel.value=val||'';aSop.value=val||'';aSopNuevo.style.display=aSopBtn.style.display='none'}
+function agregarOpcion(k,inp,marcar){const v=inp.value.trim();if(!v)return;const L=listas()[k];if(!L.includes(v)){L.push(v);D.listas.mod=Date.now()}inp.value='';
+  if(k==='participantes'){const sel=partes(aPart.value);if(marcar&&!sel.includes(v))sel.push(v);pintarPart(sel);aPart.value=sel.join(', ')}else pintarSop(v);
+  toast(`«${v}» quedó en la lista`)}
 function migrar(){
+if(!D.listas){listas();const p=new Set(LISTAS_BASE.participantes),s=new Set(LISTAS_BASE.soportes);(D.actividades||[]).forEach(a=>{partes(a.participantes).forEach(x=>p.add(x));if(a.soporte)s.add(a.soporte.trim())});D.listas={participantes:[...p],soportes:[...s]}}
 /* migración: agrega el tipo «Reunión con la EDU» si no existe */
 if(!D.tipos.some(t=>t.nombre==='Reunión con la EDU')){const i=D.tipos.findIndex(t=>t.nombre==='Mesa de trabajo con contratista');D.tipos.splice(i<0?D.tipos.length:i+1,0,{id:uid(),nombre:'Reunión con la EDU',unidad:'hora',tarifa:0,color:'#b7950b'});try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
 /* migración: reemplaza el proyecto de ejemplo por los proyectos Fortico */
@@ -511,6 +538,8 @@ function combinar(base,otra){
     const i=R.actividades.findIndex(x=>x.id===a.id);
     if(i<0)R.actividades.push(a);else if((a.mod||0)>(R.actividades[i].mod||0))R.actividades[i]=a;
   });
+  if(otra.listas){if(!R.listas||(otra.listas.mod||0)>(R.listas.mod||0))R.listas=JSON.parse(JSON.stringify(otra.listas));
+    else if(!(R.listas.mod||otra.listas.mod)){['participantes','soportes'].forEach(k=>{(otra.listas[k]||[]).forEach(x=>{if(!(R.listas[k]||(R.listas[k]=[])).includes(x))R.listas[k].push(x)})})}}
   return R;
 }
 function save(){
@@ -784,6 +813,7 @@ function openAct(id,fecha,pre){
   }
   if(!editA){const h=horasDe(aHi.value,aHf.value);aCant.value=T(aTipo.value).unidad==='evento'?1:(h??'');aVal.value=tarifa(aProy.value,aTipo.value)}
   marcarFaltantes(pre);
+  pintarPart(partes(aPart.value));pintarSop(aSop.value.trim());
   aRep.value=(pre&&pre.rep)||'';aHasta.value=(pre&&pre.hasta)||'';actualizarRep();
   aBorrarSerie.style.display=editA&&editA.serie&&D.actividades.some(x=>x.serie===editA.serie&&!x.eliminada&&x.fecha>editA.fecha)?'':'none';
   aDel.style.display=aDup.style.display=aBorrar.style.display=editA?'':'none';
@@ -805,6 +835,9 @@ function marcarFaltantes(pre){
 }
 document.addEventListener('input',e=>{const l=e.target.closest&&e.target.closest('label.falta,.lbl.falta');if(l)l.classList.remove('falta')},true);
 document.addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label.falta');if(l)l.classList.remove('falta')},true);
+aPartChips.addEventListener('change',e=>{e.target.parentElement.classList.toggle('on',e.target.checked);leerPart()});
+aSopSel.addEventListener('change',()=>{const o=aSopSel.value==='__otro';aSopNuevo.style.display=aSopBtn.style.display=o?'':'none';if(o)aSopNuevo.focus();else aSop.value=aSopSel.value});
+aPartNuevo.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();agregarOpcion('participantes',aPartNuevo,true)}});
 function horasDe(hi,hf){if(!hi||!hf)return null;const[a,b]=hi.split(':').map(Number),[c,d]=hf.split(':').map(Number);let m=(c*60+d)-(a*60+b);if(m<0)m+=1440;return Math.round(m/60*100)/100}
 function updUni(){aUni.textContent=T(aTipo.value).unidad==='hora'?'h':'eventos'}
 function calcTot(){
@@ -829,6 +862,7 @@ function actualizarRep(){
 }
 aRep.addEventListener('change',actualizarRep);aHasta.addEventListener('input',actualizarRep);aFecha.addEventListener('input',actualizarRep);
 function saveAct(){
+  leerPart();if(aSopSel.value==='__otro'){aSop.value=aSopNuevo.value.trim();if(aSop.value&&!listas().soportes.includes(aSop.value)){D.listas.soportes.push(aSop.value);D.listas.mod=Date.now()}}else aSop.value=aSopSel.value;
   if(!aFecha.value){toast('Indica la fecha');return}
   const ids=getProys();if(!ids.length){toast('Marca al menos un proyecto');lblProy.classList.add('falta');return}
   const o={proyecto:ids[0],proyectos:ids,tipo:aTipo.value,fecha:aFecha.value,hi:aHi.value,hf:aHf.value,titulo:aTit.value.trim(),estado:aEst.value,cobro:aCob.value,
@@ -1109,7 +1143,9 @@ function renderResp(){if(!document.getElementById('tResp'))return;
   if(s.length)etiquetar(tResp);
 }
 function recuperar(i){const s=snapshots()[i];if(!s)return;const n0=D.actividades.length;D=combinar(D,s.data);save();render();toast(`${D.actividades.length-n0} actividades recuperadas`)}
-function renderConfig(){renderGH();
+function guardarListas(){const lim=t=>[...new Set(t.split('\n').map(x=>x.trim()).filter(Boolean))];listas();D.listas.participantes=lim(lstPart.value);D.listas.soportes=lim(lstSop.value);D.listas.mod=Date.now();save();toast('Listas guardadas')}
+function renderConfig(){
+  if(document.activeElement!==lstPart&&document.activeElement!==lstSop){lstPart.value=listas().participantes.join('\n');lstSop.value=listas().soportes.join('\n')}renderGH();
   const mesC=hoyISO().slice(0,7),nm=nomMes(mesC);
   tProy.innerHTML=`<tr><th>Proyecto</th><th>Código / contrato</th><th>Cliente</th><th>Estado</th><th class="n">Ejecutadas · ${nm}</th><th class="n">Valor ejecutado · ${nm}</th><th></th></tr>`+
    D.proyectos.map(p=>{const R=ACT().filter(a=>enP(a,p.id)&&a.estado==='real'&&(a.fecha||'').slice(0,7)===mesC);return `<tr><td><span class="dot" style="background:${p.color}"></span>${esc(p.nombre)}</td><td>${esc(p.codigo)}</td><td>${esc(p.cliente)}</td><td>${p.estado==='cerrado'?'Cerrado':'Activo'}</td><td class="n">${R.length}</td><td class="n">${fmt(R.filter(a=>a.estado==='real').reduce((s,a)=>s+parte(a,p.id),0))}</td><td><button class="btn sec sm" onclick="openProy('${p.id}')">Editar</button></td></tr>`}).join('');
